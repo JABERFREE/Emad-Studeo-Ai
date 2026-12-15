@@ -148,11 +148,60 @@ export default function App() {
     ambientMusic.setVolume(v);
   };
 
+  const handleDownloadSourceZip = async () => {
+    if (downloadingZip) return;
+    setDownloadingZip(true);
+    setZipError(null);
+    try {
+      const res = await fetch('/api/download-source');
+      if (!res.ok) {
+        throw new Error(
+          lang === 'ar'
+            ? 'تعذر تحميل الملف المضغوط من الخادم.'
+            : 'Failed to download archive from server.'
+        );
+      }
+      const buffer = await res.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+        throw new Error(
+          lang === 'ar'
+            ? 'الملف المستلم غير صالح كأرشيف ZIP.'
+            : 'Received file is not a valid ZIP archive.'
+        );
+      }
+      const blob = new Blob([buffer], { type: 'application/zip' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'marsam-studio-source.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) {
+      setZipError(
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+            ? 'تعذر تنزيل الملف المضغوط.'
+            : 'Failed to download ZIP file.'
+      );
+    } finally {
+      setDownloadingZip(false);
+    }
+  };
+
   const savedImages = assets.filter((a) => a.kind === 'image');
   const savedVideos = assets.filter((a) => a.kind === 'video');
+  const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] text-[#F5F5F7] flex flex-col">
+    <div
+      dir={dir}
+      lang={lang}
+      className="min-h-screen bg-[#0A0A0C] text-[#F5F5F7] flex flex-col"
+    >
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -231,6 +280,7 @@ export default function App() {
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {activeTab === 'text-to-image' && (
           <TextToImagePanel
+            lang={lang}
             onAssetCreated={handleAssetCreated}
             onSendToEdit={handleSendImageToEdit}
             onSendToVideo={handleSendImageToVideo}
@@ -239,6 +289,7 @@ export default function App() {
 
         {activeTab === 'image-edit' && (
           <ImageEditorPanel
+            lang={lang}
             initialAsset={editorImageAsset}
             availableImages={savedImages}
             onAssetCreated={handleAssetCreated}
@@ -250,6 +301,7 @@ export default function App() {
           activeTab === 'image-to-video' ||
           activeTab === 'video-edit') && (
           <VideoStudioPanel
+            lang={lang}
             mode={activeTab}
             onChangeMode={setActiveTab}
             initialStartImage={videoStartImage}
@@ -265,6 +317,7 @@ export default function App() {
 
         {activeTab === 'gallery' && (
           <GalleryView
+            lang={lang}
             assets={assets}
             onDeleteAsset={handleDeleteAsset}
             onEditImage={handleSendImageToEdit}
@@ -307,49 +360,7 @@ export default function App() {
             <button
               type="button"
               disabled={downloadingZip}
-              onClick={async () => {
-                if (downloadingZip) return;
-                setDownloadingZip(true);
-                setZipError(null);
-                try {
-                  const res = await fetch('/api/download-source');
-                  if (!res.ok) {
-                    throw new Error(
-                      lang === 'ar'
-                        ? 'تعذر تحميل الملف المضغوط من الخادم.'
-                        : 'Failed to download archive from server.'
-                    );
-                  }
-                  const buffer = await res.arrayBuffer();
-                  const bytes = new Uint8Array(buffer);
-                  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-                    throw new Error(
-                      lang === 'ar'
-                        ? 'الملف المستلم غير صالح كأرشيف ZIP.'
-                        : 'Received file is not a valid ZIP archive.'
-                    );
-                  }
-                  const blob = new Blob([buffer], { type: 'application/zip' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = 'marsam-studio-source.zip';
-                  document.body.appendChild(a);
-                  a.click();
-                  a.remove();
-                  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-                } catch (err) {
-                  setZipError(
-                    err instanceof Error
-                      ? err.message
-                      : lang === 'ar'
-                        ? 'تعذر تنزيل الملف المضغوط.'
-                        : 'Failed to download ZIP file.'
-                  );
-                } finally {
-                  setDownloadingZip(false);
-                }
-              }}
+              onClick={handleDownloadSourceZip}
               className="text-[#E5A93B] hover:text-[#F5D08A] disabled:opacity-50 font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
             >
               {downloadingZip ? (
@@ -375,6 +386,7 @@ export default function App() {
       </footer>
 
       <CreditsModal
+        lang={lang}
         isOpen={creditsModalOpen}
         onClose={() => {
           setCreditsModalOpen(false);
